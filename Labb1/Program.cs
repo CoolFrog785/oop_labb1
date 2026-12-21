@@ -1,4 +1,6 @@
-﻿using System.Globalization;
+﻿using System.Diagnostics;
+using System.Globalization;
+using System.Reflection.PortableExecutable;
 
 namespace Labb1;
 
@@ -26,14 +28,19 @@ internal abstract class Program
         }
     ];
 
-    // Räknar ut wind chill med slutliga värden.
-    private static double CalculateWindChill(double temperature, double windSpeed)
+    private static bool WindUnitUserInputValidator(int x) => x > 0 && x <= WindUnits.Length;
+    private static bool MenuOptionUserInputValidator(int x) => x > 0 && x <= 2;
+    private static bool YesNoUserInputValidator(char c)
     {
-        var c = Math.Pow(windSpeed, 0.16);
-        return 13.12 + 0.6215 * temperature - 11.37 * c + 0.3965 * temperature * c;
+        return char.ToUpper(c, CultureInfo.InvariantCulture) switch
+        {
+            'Y' or 'N' => true,
+            _ => false
+        };
     }
-
-    private static T GetUserInput<T>(string? prompt = "Input value: ") where T : IParsable<T>
+    
+    // Overload
+    private static T GetUserInput<T>(string? prompt = "Ange värde: ") where T : IParsable<T>
     {
         return GetUserInput<T>(prompt, null);
     }
@@ -63,46 +70,125 @@ internal abstract class Program
             }
             finally
             {
-                Console.Write("\e[0m");
+                Console.Write("\e[0m"); // Rensar all formattering satt i koden ovan.
             }
         }
 
         throw new TheUserIsBeingDifficultException();
     }
 
-    // x - 1 gör att 0 ger underflow vilket hanteras korrekt här.
-    private static bool WindUnitValidator(uint x) => x - 1 < WindUnits.Length;
-    
-    private static void Main()
+    private static string WctClassify(double wct)
     {
+        if (wct > -25)
+        {
+            return "Kallt";
+        }
+        else if (wct <= -25 && wct >= -35)
+        {
+            return "Mycket kallt";
+        }
+        else if (wct < -35 && wct >= -60)
+        {
+            return "Risk för frostskada";
+        }
+        else // < -60
+        {
+            return "Stor risk för frostskada";
+        }
+    }
+
+    // Räknar ut wind chill med slutliga värden.
+    private static double CalculateWindChill(double temperature, double windSpeed)
+    {
+        double c = Math.Pow(windSpeed, 0.16);
+        double wct =  13.12 + 0.6215 * temperature - 11.37 * c + 0.3965 * temperature * c;
+        return wct;
+    }
+
+    private static void WindChillCalculationFeature()
+    {
+        // Bygger sträng med enhetsalternativen för vindhastighet för prompt.
         var unitOptions = "\n";
         for (var i = 0; i < WindUnits.Length; i++)
         {
             unitOptions += $"{i+1}: {WindUnits[i].Descriptor}\n";
         }
+
+        bool exitFeature = false;
+        while (!exitFeature)
+        {
+            //// Vi börjar be användaren om värden.
+            double temperature = GetUserInput<double>("Ange temperatur i \u00b0C: ");
+
+            // DEBUG: Raden nedan "WindUnit windUnit = ..." t.o.m "windSpeed = Math.Abs..."
+            // Inmatade värden innan breakpoint: 
+            // 1 Startmeny: 1 för att börja beräkna
+            // 2 Temperature: 20
+            // 
+            // Vid val av enhet angavs m/s för att se så omvandlingen gick rätt till.
+            // Till vindhastighet angavs 15. Om omvandlingen gick rätt så ska windSpeed vara lika med 54 (15 * 3.6)
+            // windUnit ska även vara en struct som innehåller string "m/s" och double 3.6.
+            // 
+            // Reflektion: Såg att omvandlingen sker rätt. Testade även med km/h som enhet, och då var windSpeed 15 (ingen skillnad),
+            // och windUnit innehöll string "km/h" och double 1.0. Vilket är korrekt.
+            WindUnit windUnit = WindUnits[GetUserInput<int>( $"Vilken enhet vill du ange vindhastighet i? {unitOptions}Ange: ", WindUnitUserInputValidator) - 1];
+            
+            // Vi multiplicerar med en faktor som omvandlar värdet till km/h. km/h har faktor 1. m/s har faktor 3.6.
+            double windSpeed = GetUserInput<double>($"Ange vindhastighet ({windUnit.Descriptor}): ") * windUnit.FactorOfSi;
+            windSpeed = Math.Abs(windSpeed); // Utifall någon skriver minus. Riktning på vinden spelar ingen roll.
+
+            //// Vi beräknar och klassificerar.
+            double windChill = CalculateWindChill(temperature, windSpeed);
+            string wctLabel = WctClassify(windChill);
+            
+            //// Printar resultat.
+            Console.WriteLine($"\nWind Chill-temperaturen är: \e[4m{windChill.ToString("F1", CultureInfo.InvariantCulture)}\e[0m");
+            Console.WriteLine($"Kylan är klassificerad med bemärkningen: \e[4m{wctLabel}\e[0m");
+
+            //// Frågar om användaren vill fortsätta mata in fler värden.
+            char again = GetUserInput<char>("\nVill du beräkna flera värden? (y/n): ", YesNoUserInputValidator);
+            switch (char.ToUpper(again, CultureInfo.InvariantCulture))
+            {
+                case 'N':
+                    exitFeature = true;
+                    Console.WriteLine("\n\e[38;2;128;128;128mDu valde att återgå till föregående meny!\e[0m");
+                break;
+                case 'Y':
+                    Console.WriteLine("\n\e[38;2;255;140;0m--- Ny inmatning\e[0m");
+                    break;
+                default:
+                    throw new InvalidDataException();
+            }
+            
+            // Mer logik om man så vill.
+        }
+    }
+
+    private static void Main()
+    {
         // WCT = 13.12 + 0.6215 * T - 11.37 * V^0.16 + 0.3965 * T * V^0.16
         
-        // TODO: Switch-statement for the menu options.
-        // TODO: Fix the output format, explanation texts.
-        // TODO: If-else for classification.
+        bool exitApplication = false;
+        while (!exitApplication)
+        {
+            Console.WriteLine($"\e[38;2;255;140;0m=== CHILL-KALKYLATOR ===\e[0m");
+            Console.WriteLine($"\e[38;2;128;128;128m(CTRL-C) För att avbryta när du vill\e[0m");
 
-        Console.WriteLine("\e[38;2;255;140;0m=== CHILL-KALKYLATOR ===\e[0m");
-        Console.WriteLine("\e[38;2;128;128;128m(CTRL-C) För att avbryta när du vill\e[0m");
+            int menuSelection = GetUserInput<int>("Välj alternativ\n1: Beräkna Wind chill-faktor\n2: Avsluta\nAnge: ", MenuOptionUserInputValidator);
+            switch (menuSelection)
+            {
+                case 1:
+                    WindChillCalculationFeature();
+                    break;
+                case 2:
+                    Console.WriteLine($"\e[38;2;255;0;0mDu valde att avsluta.\e[0m");
+                    exitApplication = true;
+                    break;
+            }
+
+            // Mer logik om man så vill.
+        }
         
-        // Ber användaren om temperaturen. Se GetUserInput.
-        var temperature = GetUserInput<double>("Ange temperatur i \u00b0C: ");
-
-        // Ber användaren om enheten för vind. Här validerar vi att giltigt alternativ valts med predikatet WindUnitValidator.
-        var windUnit = WindUnits[GetUserInput<uint>( $"Vilken enhet vill du ange vindhastighet i? {unitOptions}Ange: ", WindUnitValidator) - 1];
-
-        // Ber användaren om vindhastigheten i den valda enheten. Sen multiplicerar vi med en slags "växlingskurs".
-        var windSpeed = GetUserInput<double>($"Wind Speed ({windUnit.Descriptor}): ") * windUnit.FactorOfSi;
-        
-        // Vi bryr oss inte om riktning på vinden.
-        windSpeed = Math.Abs(windSpeed);
-
-        var windChill = CalculateWindChill(temperature, windSpeed);
-        
-        Console.WriteLine($"The wind chill is: {windChill}");
+        // Cleanup
     }
 }
