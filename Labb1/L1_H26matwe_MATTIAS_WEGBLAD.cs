@@ -45,6 +45,7 @@ internal abstract class Program
     }
 
     // Generisk inhämtningsmetod, predikatet tillåter en att styra vad som räknas som giltigt input.
+    // GetUserInput loopar med felmeddelande tills användaren anger inmatning i rätt format.
     private static T GetUserInput<T>(string? prompt, Predicate<T>? predicate) where T : IParsable<T>
     {
         for (var i = 0; i < 50; i++) // Upper bound.
@@ -178,6 +179,7 @@ internal abstract class Program
             Console.WriteLine($"\e[38;2;255;140;0m=== CHILL-KALKYLATOR ===\e[0m");
             Console.WriteLine($"\e[38;2;128;128;128m(CTRL-C) För att avbryta när du vill\e[0m");
 
+            // GetUserInput loopar med felmeddelande tills användaren anger inmatning i rätt format.
             int menuSelection = GetUserInput<int>("Välj alternativ\n1: Beräkna Wind chill-faktor\n2: Avsluta\nAnge: ", MenuOptionUserInputValidator);
             switch (menuSelection)
             {
