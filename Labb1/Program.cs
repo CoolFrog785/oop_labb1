@@ -1,6 +1,4 @@
-﻿using System.Diagnostics;
-using System.Globalization;
-using System.Reflection.PortableExecutable;
+﻿using System.Globalization;
 
 namespace Labb1;
 
@@ -28,6 +26,7 @@ internal abstract class Program
         }
     ];
 
+    // Funktioner för att validering utöver dataformat på input. Via GetUserInput.
     private static bool WindUnitUserInputValidator(int x) => x > 0 && x <= WindUnits.Length;
     private static bool MenuOptionUserInputValidator(int x) => x > 0 && x <= 2;
     private static bool YesNoUserInputValidator(char c)
@@ -59,6 +58,7 @@ internal abstract class Program
 
                 if (T.TryParse(Console.ReadLine(), CultureInfo.InvariantCulture, out var value))
                 {
+                    // Om predicate är null, eller om predicate.Invoke(value) returnerar true.
                     if (predicate is null || predicate.Invoke(value))
                     {
                         return value;
@@ -166,11 +166,15 @@ internal abstract class Program
 
     private static void Main()
     {
+
         // WCT = 13.12 + 0.6215 * T - 11.37 * V^0.16 + 0.3965 * T * V^0.16
 
+        // Här tar vi menyval och routar vidare med ett switch-statement.
         bool exitApplication = false;
         while (!exitApplication)
         {
+            // "\e[38;2;[0-255];[0-255];[0-255];m..." är ANSI-kod för att sätta textfärg med RGB.
+            // "\e[0m" är ANSI-kod för att rensa formattering.
             Console.WriteLine($"\e[38;2;255;140;0m=== CHILL-KALKYLATOR ===\e[0m");
             Console.WriteLine($"\e[38;2;128;128;128m(CTRL-C) För att avbryta när du vill\e[0m");
 
